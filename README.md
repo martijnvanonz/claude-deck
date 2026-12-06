@@ -1,3 +1,5 @@
+<img src="src/package/metadata/Icon256x256.png" width="96" align="right" alt="">
+
 # ClaudeDeck
 
 A plugin for the Logitech MX Creative Console keypad (Logi Options+) that puts your Claude Code sessions on the LCD keys.
@@ -25,11 +27,16 @@ A plugin for the Logitech MX Creative Console keypad (Logi Options+) that puts y
 - Logi Options+ with the Logi Plugin Service (6.4 or later)
 - A device with LCD keys. It is developed and tested on the MX Creative Keypad only.
 
-## Install (build from source)
-
-There is no ready-made package yet. You build the plugin on your Mac; the build also registers it with the Logi Plugin Service.
+## Install
 
 1. Install [Logi Options+](https://www.logitech.com/software/logi-options-plus.html) and connect your device.
+2. Download `ClaudeDeck.lplug4` from the [latest release](https://github.com/martijnvanonz/claude-deck/releases/latest).
+3. Open the file (double-click). Logi Options+ installs the plugin.
+4. In Logi Options+, select your device, and find **ClaudeDeck** in the list of actions.
+
+## Build from source
+
+1. Install Logi Options+ and connect your device.
 2. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 3. Clone this repository and build:
 

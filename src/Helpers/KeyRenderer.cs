@@ -215,7 +215,7 @@ namespace Loupedeck.ClaudeDeckPlugin
             return String.IsNullOrEmpty(name) ? "claude" : name;
         }
 
-        // Two letters for a project: "the-dash" gives TD, "brightmind" gives BR.
+        // Two letters for a project: "my-app" gives MA, "website" gives WE.
         private static String Monogram(String name)
         {
             var parts = name.Split(new[] { '-', '_', ' ', '.' }, StringSplitOptions.RemoveEmptyEntries);

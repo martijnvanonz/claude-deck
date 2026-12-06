@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2d3a"/><stop offset="1" stop-color="#14151c"/></linearGradient>
+    <linearGradient id="clay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8926f"/><stop offset="1" stop-color="#c8643f"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <g fill="#3a3d4b">
+    <rect x="36" y="36" width="54" height="54" rx="13"/><rect x="166" y="36" width="54" height="54" rx="13"/>
+    <rect x="36" y="101" width="54" height="54" rx="13"/><rect x="101" y="101" width="54" height="54" rx="13"/>
+    <rect x="36" y="166" width="54" height="54" rx="13"/><rect x="101" y="166" width="54" height="54" rx="13"/><rect x="166" y="166" width="54" height="54" rx="13"/>
+  </g>
+  <rect x="101" y="36" width="54" height="54" rx="13" fill="url(#clay)"/>
+  <rect x="97" y="32" width="62" height="62" rx="17" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-dasharray="52 300"/>
+  <rect x="166" y="101" width="54" height="54" rx="13" fill="#3ddc68"/>
+  <path d="M181 129 l9 9 l16 -19" fill="none" stroke="#06260f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
