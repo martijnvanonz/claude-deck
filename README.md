@@ -15,7 +15,7 @@ A plugin for the Logitech MX Creative Console keypad (Logi Options+) that puts y
   | red with a cross | an error |
   | dark key | idle |
 
-- A push on a key brings that iTerm2 window or tab to the front.
+- A push on a key brings that iTerm2 window or tab to the front, and a short glow in the project colour shows around the window. With several monitors, you see at once where to look.
 - A **plus** key opens a list of your projects. A push on a project opens a new iTerm2 window in that folder and starts `claude`.
 - Sessions that you start by hand show up too. When a session closes, the keys after it move up.
 
@@ -85,7 +85,9 @@ The plugin reads the file again when you save it. On the plus screen, the projec
 
 ## How it works
 
-- Once per second the plugin runs `it2 session list` and `it2 session get-status` and maps the result to the keys.
+- Every two seconds the plugin runs `it2 session list` (which also gives the status of each session) and maps the result to the keys. Only a session with a background task needs one extra `it2 session get-status` call.
+- The service asks for a key picture only when the key is on the page that the keypad shows. The plugin uses this: a key that is not visible is not animated, so the animations cost almost nothing while you are on a different page.
+- The glow is drawn by a small Swift helper (`helper/glow.swift`). It is stored inside the plugin and written to `~/Library/Caches/ClaudeDeck` at first use. Build it with `helper/build.sh` (needs the Xcode command line tools); the built helper is in the repository, so a normal `dotnet build` does not need Swift.
 - Each key picture is an SVG that the plugin builds and the service renders. Animated keys update 10 times per second.
 - A plugin-level icon template (`package/metadata/DefaultIconTemplate.ict`) gives the picture the full key, with no text label.
 - Everything stays on your Mac. The plugin sends nothing to a server.
@@ -94,6 +96,8 @@ The plugin reads the file again when you save it. On the plus screen, the projec
 
 - **macOS and iTerm2 only.**
 - **Eight sessions at most.**
+- A status change shows on the key after up to about three seconds.
+- With tabs or split panes, the glow goes around the full window, not around the one session.
 - **No subagents** on the keys, only the sessions themselves.
 - You cannot approve a permission from a key; the key only takes you to the session.
 - If you hold the back key for more than one second, the project list can open again.

@@ -114,6 +114,14 @@ namespace Loupedeck.ClaudeDeckPlugin
             DrawSvg(b, svg.ToString());
         }
 
+        // The colour of the project of a session, as "#rrggbb".
+        public static String ProjectHex(SessionInfo session)
+        {
+            var project = ProjectConfig.Find(session.Path);
+            var name = !String.IsNullOrEmpty(project?.Name) ? project.Name : ProjectName(session);
+            return Hex(ParseColor(project?.Color, ProjectColor(name)));
+        }
+
         // Draws a project key for the project list: the project colour, its image or letters, and its name.
         public static void DrawProject(BitmapBuilder b, String path)
         {

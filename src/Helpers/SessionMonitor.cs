@@ -30,7 +30,7 @@ namespace Loupedeck.ClaudeDeckPlugin
     {
         public const Int32 SlotCount = 8;
         private const String It2 = "/Applications/iTerm.app/Contents/Resources/utilities/it2";
-        private const Int32 PollMs = 1000;
+        private const Int32 PollMs = 2000;
         private const Int32 FrameMs = 100;
 
         private static readonly Object Gate = new Object();
@@ -71,6 +71,33 @@ namespace Loupedeck.ClaudeDeckPlugin
         {
             Run(It2, "session", "focus", sessionId);
             Run("/usr/bin/open", "-a", "iTerm");
+        }
+
+        // Shows a short glow in the given colour around the iTerm window that is in front.
+        // A small helper program draws it, because a plugin cannot draw on the Mac screen.
+        public static void Glow(String colorHex)
+        {
+            try
+            {
+                // The helper is stored inside the plugin. Write it to disk when it is not there or is old.
+                var bytes = PluginResources.ReadBinaryFile("claudedeck-glow");
+                var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Caches", "ClaudeDeck");
+                var helper = System.IO.Path.Combine(dir, "claudedeck-glow");
+                if (!System.IO.File.Exists(helper) || new System.IO.FileInfo(helper).Length != bytes.Length)
+                {
+                    System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.WriteAllBytes(helper, bytes);
+                    System.IO.File.SetUnixFileMode(helper, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.UserExecute);
+                }
+
+                var info = new ProcessStartInfo(helper) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                info.ArgumentList.Add(colorHex);
+                Process.Start(info)?.Dispose(); // Do not wait. The helper stops by itself.
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error(ex, "Could not show the glow");
+            }
         }
 
         // Opens a new iTerm window, goes to the project folder, and starts Claude Code there.
@@ -184,7 +211,10 @@ namespace Loupedeck.ClaudeDeckPlugin
         private static List<Int32> Refresh()
         {
             var found = new List<SessionInfo>();
-            var listJson = Run(It2, "session", "list", "--json", "--format", "\\(session.path)");
+
+            // One call gives the list, the path and the status of every session.
+            // "session.status" is the same status that "get-status" reports. It is empty for a session that does not run Claude Code.
+            var listJson = Run(It2, "session", "list", "--json", "--format", "\\(session.status)\t\\(session.path)");
             if (!String.IsNullOrWhiteSpace(listJson))
             {
                 using var doc = JsonDocument.Parse(listJson);
@@ -196,29 +226,47 @@ namespace Loupedeck.ClaudeDeckPlugin
                         continue;
                     }
 
-                    var statusJson = Run(It2, "session", "get-status", "-s", id);
-                    if (String.IsNullOrWhiteSpace(statusJson) || !statusJson.TrimStart().StartsWith("{"))
-                    {
-                        continue;
-                    }
-
-                    using var statusDoc = JsonDocument.Parse(statusJson);
-                    var status = GetString(statusDoc.RootElement, "status");
+                    var formatted = GetString(item, "formatted") ?? "";
+                    var tab = formatted.IndexOf('\t');
+                    var status = tab >= 0 ? formatted.Substring(0, tab) : formatted;
+                    var path = tab >= 0 ? formatted.Substring(tab + 1) : "";
                     if (String.IsNullOrEmpty(status))
                     {
                         continue; // Not a Claude Code session.
                     }
 
-                    found.Add(new SessionInfo
+                    var session = new SessionInfo
                     {
                         Id = id,
                         Name = GetString(item, "name"),
-                        Path = GetString(item, "formatted"),
+                        Path = path,
                         Status = status,
-                        DotColor = GetString(statusDoc.RootElement, "dot_color"),
-                        Detail = GetString(statusDoc.RootElement, "detail"),
-                        TurnOpen = statusDoc.RootElement.TryGetProperty("turn_open", out var turn) && turn.ValueKind == JsonValueKind.True,
-                    });
+                    };
+
+                    // Only "background" needs more: the key shows it as working or done, and that depends on "turn_open".
+                    // The list does not have "turn_open", so ask for it, for this session only.
+                    if (status == "background")
+                    {
+                        var statusJson = Run(It2, "session", "get-status", "-s", id);
+                        if (String.IsNullOrWhiteSpace(statusJson) || !statusJson.TrimStart().StartsWith("{"))
+                        {
+                            continue;
+                        }
+
+                        using var statusDoc = JsonDocument.Parse(statusJson);
+                        var detailed = GetString(statusDoc.RootElement, "status");
+                        if (String.IsNullOrEmpty(detailed))
+                        {
+                            continue;
+                        }
+
+                        session.Status = detailed;
+                        session.DotColor = GetString(statusDoc.RootElement, "dot_color");
+                        session.Detail = GetString(statusDoc.RootElement, "detail");
+                        session.TurnOpen = statusDoc.RootElement.TryGetProperty("turn_open", out var turn) && turn.ValueKind == JsonValueKind.True;
+                    }
+
+                    found.Add(session);
                 }
             }
 

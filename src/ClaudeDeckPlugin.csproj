@@ -57,4 +57,9 @@
     <Message Text="🧼 Plugin link file and output directories have been cleaned!" Importance="High" />
   </Target>
 
+  <ItemGroup>
+    <!-- The glow helper program is stored inside the plugin and written to disk at first use. -->
+    <EmbeddedResource Include="Resources\claudedeck-glow" />
+  </ItemGroup>
+
 </Project>
