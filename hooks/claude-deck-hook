@@ -1,0 +1,37 @@
+#!/bin/bash
+# ClaudeDeck hook for Claude Code.
+# It counts the subagents that run in each iTerm2 session: one empty file for each running subagent,
+# in ~/.config/logi-desk/subagents/<iTerm2 session id>/. The plugin counts the files.
+# Events: SubagentStart (add a file), SubagentStop (remove it), SessionStart and SessionEnd (remove all).
+# It never blocks Claude Code: it always exits 0 and writes nothing to stdout.
+
+session="${ITERM_SESSION_ID#*:}"
+[ -z "$session" ] && exit 0
+dir="$HOME/.config/logi-desk/subagents/$session"
+payload=$(cat)
+
+if [ -n "$CLAUDE_DECK_HOOK_DEBUG" ]; then
+  printf '%s\n' "$payload" >> "$HOME/.config/logi-desk/hook-debug.log"
+fi
+
+fields=$(printf '%s' "$payload" | /usr/bin/python3 -I -c '
+import sys, json
+d = json.load(sys.stdin)
+print(d.get("hook_event_name", ""), d.get("agent_id", "") or "")
+' 2>/dev/null)
+event="${fields%% *}"
+agent="${fields#* }"
+agent="${agent//[^A-Za-z0-9_.-]/}"
+
+case "$event" in
+  SubagentStart)
+    [ -n "$agent" ] && mkdir -p "$dir" && : > "$dir/$agent"
+    ;;
+  SubagentStop)
+    [ -n "$agent" ] && rm -f "$dir/$agent"
+    ;;
+  SessionStart|SessionEnd)
+    rm -rf "$dir"
+    ;;
+esac
+exit 0
