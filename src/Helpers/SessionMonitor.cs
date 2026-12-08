@@ -18,10 +18,29 @@ namespace Loupedeck.ClaudeDeckPlugin
         public String DotColor { get; set; } // #rrggbb from iTerm
         public String Detail { get; set; }
         public Boolean TurnOpen { get; set; } // True while Claude works on a turn.
+        public Int32 BackgroundTasks { get; set; } // The number of background tasks (subagents, shells, monitors) that run.
+        public Int32 Subagents { get; set; } // The part of BackgroundTasks that are subagents (from the ClaudeDeck hook).
+
+        // The background tasks that are not subagents: shells and monitors.
+        public Int32 OtherTasks => Math.Max(this.BackgroundTasks - this.Subagents, 0);
 
         // The status for the key. iTerm says "background" when a background task runs.
-        // That is "working" only while the turn is open. After the turn, the session is done.
-        public String KeyStatus => this.Status == "background" ? (this.TurnOpen ? "working" : "done") : this.Status;
+        // While the turn is open, that is "working". After the turn, the key shows "background" only when subagents run:
+        // Claude comes back when they finish, so the session is not finished yet.
+        // Shells and monitors alone do not keep the session busy: the key shows "done" (with a second badge).
+        // A finished turn whose last message is a question shows as "waiting": the session needs you.
+        public String KeyStatus =>
+            this.Status == "background" ? (this.TurnOpen ? "working" : this.Subagents > 0 ? "background" : "done")
+            : this.Status == "done" && EndsWithQuestion(this.Detail) ? "waiting"
+            : this.Status;
+
+        // True when the text ends with a question mark. Markdown and closing marks after it are ignored.
+        // iTerm cuts a long text with "…", so the end of a long message is not visible here.
+        private static Boolean EndsWithQuestion(String text)
+        {
+            var trimmed = text?.TrimEnd(' ', '\n', '\r', '\t', '*', '_', '`', ')', '"', '\'', '\u201d', '\u2019');
+            return !String.IsNullOrEmpty(trimmed) && trimmed[trimmed.Length - 1] == '?';
+        }
     }
 
     // Reads the Claude Code sessions from iTerm (through its "it2" command-line tool)
@@ -31,6 +50,9 @@ namespace Loupedeck.ClaudeDeckPlugin
         public const Int32 SlotCount = 8;
         private const String It2 = "/Applications/iTerm.app/Contents/Resources/utilities/it2";
         private const Int32 PollMs = 2000;
+
+        // The ClaudeDeck hook (hooks/claude-deck-hook) keeps one file for each running subagent here, in a folder for each iTerm session.
+        private static readonly String SubagentRoot = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "logi-desk", "subagents");
         private const Int32 FrameMs = 100;
 
         private static readonly Object Gate = new Object();
@@ -164,7 +186,7 @@ namespace Loupedeck.ClaudeDeckPlugin
                     for (var i = 0; i < SlotCount; i++)
                     {
                         var status = Slots[i]?.KeyStatus;
-                        if (status == "working" || status == "waiting")
+                        if (status == "working" || status == "waiting" || status == "background")
                         {
                             animated.Add(i);
                         }
@@ -243,13 +265,20 @@ namespace Loupedeck.ClaudeDeckPlugin
                         Status = status,
                     };
 
-                    // Only "background" needs more: the key shows it as working or done, and that depends on "turn_open".
-                    // The list does not have "turn_open", so ask for it, for this session only.
-                    if (status == "background")
+                    // "background" and "done" need more. For "background", the key depends on "turn_open" and on the number of tasks.
+                    // For "done", the key depends on the last message ("detail"): a question needs you.
+                    // The list does not have these values, so ask for them, for this session only.
+                    if (status == "background" || status == "done")
                     {
                         var statusJson = Run(It2, "session", "get-status", "-s", id);
+                        // When this call fails, a "done" session stays "done". A "background" session is skipped for this poll.
                         if (String.IsNullOrWhiteSpace(statusJson) || !statusJson.TrimStart().StartsWith("{"))
                         {
+                            if (status == "done")
+                            {
+                                found.Add(session);
+                            }
+
                             continue;
                         }
 
@@ -257,6 +286,11 @@ namespace Loupedeck.ClaudeDeckPlugin
                         var detailed = GetString(statusDoc.RootElement, "status");
                         if (String.IsNullOrEmpty(detailed))
                         {
+                            if (status == "done")
+                            {
+                                found.Add(session);
+                            }
+
                             continue;
                         }
 
@@ -264,6 +298,8 @@ namespace Loupedeck.ClaudeDeckPlugin
                         session.DotColor = GetString(statusDoc.RootElement, "dot_color");
                         session.Detail = GetString(statusDoc.RootElement, "detail");
                         session.TurnOpen = statusDoc.RootElement.TryGetProperty("turn_open", out var turn) && turn.ValueKind == JsonValueKind.True;
+                        session.BackgroundTasks = statusDoc.RootElement.TryGetProperty("background_tasks", out var tasks) && tasks.TryGetInt32(out var count) ? count : 0;
+                        session.Subagents = Math.Min(CountSubagents(id, session.Status == "done"), session.BackgroundTasks);
                     }
 
                     found.Add(session);
@@ -289,7 +325,7 @@ namespace Loupedeck.ClaudeDeckPlugin
                     }
                     else
                     {
-                        if (now.KeyStatus != Slots[i].KeyStatus || now.Path != Slots[i].Path || now.Name != Slots[i].Name)
+                        if (now.KeyStatus != Slots[i].KeyStatus || now.BackgroundTasks != Slots[i].BackgroundTasks || now.Subagents != Slots[i].Subagents || now.Path != Slots[i].Path || now.Name != Slots[i].Name)
                         {
                             changed.Add(i);
                         }
@@ -329,6 +365,33 @@ namespace Loupedeck.ClaudeDeckPlugin
             }
 
             return changed;
+        }
+
+        // The number of subagents that run in an iTerm session, as the ClaudeDeck hook wrote them.
+        // When the session is done, no subagent can run: old files (from a subagent that stopped without its hook) are removed.
+        private static Int32 CountSubagents(String sessionId, Boolean done)
+        {
+            try
+            {
+                var dir = System.IO.Path.Combine(SubagentRoot, sessionId);
+                if (!System.IO.Directory.Exists(dir))
+                {
+                    return 0;
+                }
+
+                if (done)
+                {
+                    System.IO.Directory.Delete(dir, true);
+                    return 0;
+                }
+
+                return System.IO.Directory.GetFiles(dir).Length;
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error(ex, "Could not count the subagents");
+                return 0;
+            }
         }
 
         private static String GetString(JsonElement element, String name) =>

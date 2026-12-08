@@ -37,7 +37,7 @@ namespace Loupedeck.ClaudeDeckPlugin
             var letters = !String.IsNullOrEmpty(project?.Letters) ? project.Letters : Monogram(name);
             var icon = ProjectConfig.GetIconDataUri(project);
             var status = session.KeyStatus;
-            var idle = status != "working" && status != "waiting" && status != "done" && status != "error";
+            var idle = status != "working" && status != "waiting" && status != "done" && status != "error" && status != "background";
             var pulse = (Math.Sin(frame * 0.6) + 1) / 2; // 0..1
 
             svg.Append(String.Format(Inv, "<defs><linearGradient id='tile' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{0}'/><stop offset='1' stop-color='{1}'/></linearGradient></defs>",
@@ -85,6 +85,11 @@ namespace Loupedeck.ClaudeDeckPlugin
                 case "waiting":
                     svg.Append(String.Format(Inv, "<rect {0} stroke='#ffb020' stroke-width='6' stroke-opacity='{1:0.##}'/>", Track, 0.4 + (pulse * 0.6)));
                     break;
+                case "background":
+                    // The turn is finished, but subagents or other background tasks still run: a slow purple light.
+                    svg.Append(String.Format(Inv, "<rect {0} stroke='#af5fff' stroke-opacity='0.22' stroke-width='5'/>", Track));
+                    svg.Append(String.Format(Inv, "<rect {0} stroke='#af5fff' stroke-width='5' stroke-linecap='round' stroke-dasharray='70 130' stroke-dashoffset='{1:0.#}'/>", Track, -((frame * 5) % 400)));
+                    break;
                 case "done":
                     svg.Append(String.Format(Inv, "<rect {0} stroke='#3ddc68' stroke-width='5'/>", Track));
                     break;
@@ -100,6 +105,11 @@ namespace Loupedeck.ClaudeDeckPlugin
                     svg.Append("<circle cx='91' cy='25' r='17' fill='#08080a'/><circle cx='91' cy='25' r='13.5' fill='#ffb020'/>");
                     svg.Append("<rect x='88.8' y='16.5' width='4.4' height='10.5' rx='2.2' fill='#1a1200'/><circle cx='91' cy='31.6' r='2.4' fill='#1a1200'/>");
                     break;
+                case "background":
+                    // The number of background tasks that run.
+                    // The number of subagents that run.
+                    svg.Append(CountBadge(91, session.Subagents, "#af5fff", "#1b0630"));
+                    break;
                 case "done":
                     svg.Append("<circle cx='91' cy='25' r='17' fill='#08080a'/><circle cx='91' cy='25' r='13.5' fill='#3ddc68'/>");
                     svg.Append("<path d='M84.8 25.5 l4.4 4.4 l7.8 -9' fill='none' stroke='#06260f' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/>");
@@ -110,8 +120,23 @@ namespace Loupedeck.ClaudeDeckPlugin
                     break;
             }
 
+            // The second badge, at the top left corner: the shells and monitors that run in the background.
+            if ((status == "background" || status == "done") && session.OtherTasks > 0)
+            {
+                svg.Append(CountBadge(25, session.OtherTasks, "#3ec6e0", "#04232a"));
+            }
+
             svg.Append("</svg>");
             DrawSvg(b, svg.ToString());
+        }
+
+        // A round badge with a number (1 to 9, or "9+") at the top of the key.
+        private static String CountBadge(Double cx, Int32 count, String fill, String textColor)
+        {
+            var text = count > 9 ? "9+" : Math.Max(count, 1).ToString(Inv);
+            return String.Format(Inv, "<circle cx='{0}' cy='25' r='17' fill='#08080a'/><circle cx='{0}' cy='25' r='13.5' fill='{1}'/>", cx, fill)
+                + String.Format(Inv, "<text x='{0}' y='{1}' text-anchor='middle' font-family='Helvetica Neue' font-weight='bold' font-size='{2}' fill='{3}'>{4}</text>",
+                    cx, text.Length > 1 ? "29.5" : "31", text.Length > 1 ? "12" : "17", textColor, text);
         }
 
         // The colour of the project of a session, as "#rrggbb".
